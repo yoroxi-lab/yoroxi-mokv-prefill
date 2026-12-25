@@ -67,12 +67,13 @@ def build_blocks(tokenizer, target_tokens: int, block_tokens: int = 256) -> list
     return blocks
 
 
-def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path) -> dict:
+def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path, no_think: bool = False) -> dict:
     blocks = build_blocks(eng.tokenizer, target_tokens)
     full_doc = "\n\n".join(blocks)
     actual_tokens = len(eng.tokenizer.encode(full_doc, add_special_tokens=False))
     head_tail_doc = "\n\n".join(blocks[:2] + ["... [middle blocks pruned] ..."] + blocks[-2:])
     middle_blocks = blocks[2:-2]
+    nt = " /no_think" if no_think else ""
 
     out_rows = []
 
@@ -84,8 +85,8 @@ def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path)
         for q, gold in QUESTIONS:
             t0 = time.perf_counter()
             res = eng.generate(
-                [{"role": "user", "content": f"Document:\n{full_doc}\n\nQuestion: {q}"}],
-                max_tokens=24, temperature=0.0, mokv_mode="off",
+                [{"role": "user", "content": f"Document:\n{full_doc}\n\nQuestion: {q}{nt}"}],
+                max_tokens=32, temperature=0.0, mokv_mode="off",
             )
             walls.append(time.perf_counter() - t0)
             ptoks.append(res.prompt_tokens)
@@ -118,8 +119,8 @@ def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path)
     for q, gold in QUESTIONS:
         t0 = time.perf_counter()
         res = eng.generate(
-            [{"role": "user", "content": f"Document:\n{head_tail_doc}\n\nQuestion: {q}"}],
-            max_tokens=24, temperature=0.0, mokv_mode="off",
+            [{"role": "user", "content": f"Document:\n{head_tail_doc}\n\nQuestion: {q}{nt}"}],
+            max_tokens=32, temperature=0.0, mokv_mode="off",
         )
         walls.append(time.perf_counter() - t0)
         ptoks.append(res.prompt_tokens)
@@ -146,8 +147,8 @@ def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path)
     for q, gold in QUESTIONS:
         t0 = time.perf_counter()
         res = eng.generate(
-            [{"role": "user", "content": f"Document:\n{head_tail_doc}\n\nQuestion: {q}"}],
-            max_tokens=24, temperature=0.0, mokv_mode="auto", namespace=ns_mid,
+            [{"role": "user", "content": f"Document:\n{head_tail_doc}\n\nQuestion: {q}{nt}"}],
+            max_tokens=32, temperature=0.0, mokv_mode="auto", namespace=ns_mid,
         )
         walls.append(time.perf_counter() - t0)
         ptoks.append(res.prompt_tokens)
@@ -175,8 +176,8 @@ def eval_length(eng: TransformersMoKVEngine, target_tokens: int, tmp_root: Path)
     for q, gold in QUESTIONS:
         t0 = time.perf_counter()
         res = eng.generate(
-            [{"role": "user", "content": q}],
-            max_tokens=24, temperature=0.0, mokv_mode="auto", namespace=ns_all,
+            [{"role": "user", "content": f"{q}{nt}"}],
+            max_tokens=32, temperature=0.0, mokv_mode="auto", namespace=ns_all,
         )
         walls.append(time.perf_counter() - t0)
         ptoks.append(res.prompt_tokens)
@@ -201,6 +202,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="google/gemma-4-E2B-it")
     ap.add_argument("--lengths", default="5000,8000,16000,32000")
+    ap.add_argument("--no-think", action="store_true")
     ap.add_argument("--output", default="")
     args = ap.parse_args()
 
@@ -214,7 +216,7 @@ def main() -> None:
             supersede_jaccard=0.0,
             router_config=MoKVRouterConfig(top_k=1, content_token_filter=True),
         )
-        summary = [eval_length(eng, L, tmp) for L in lengths]
+        summary = [eval_length(eng, L, tmp, no_think=args.no_think) for L in lengths]
         if args.output:
             out_p = Path(args.output)
             out_p.parent.mkdir(parents=True, exist_ok=True)

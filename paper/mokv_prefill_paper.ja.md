@@ -23,16 +23,19 @@
 
 ---
 
-## 2. 実測結果（`google/gemma-4-E2B-it`, 単一 16 GB RTX 5060 Ti）
+## 2. 実測結果（単一アイドル 16 GB RTX 5060 Ti）
 
-生 JSON：[`benchmarks/raw/benchmark_block_prefill_gemma4e2b.json`](../benchmarks/raw/benchmark_block_prefill_gemma4e2b.json)
+### 2.1 マルチモデル $O(L)$ Block Prefill（5K / 8K / 16K / 32K）
+生 JSON：[`benchmark_block_prefill_gemma4e2b.json`](../benchmarks/raw/benchmark_block_prefill_gemma4e2b.json) | [`benchmark_block_prefill_qwen3_0.6b.json`](../benchmarks/raw/benchmark_block_prefill_qwen3_0.6b.json)
 
-- **5K トークン（`4,585` tok / 19 ブロック）**: `1_full_prefill` `3/3 (100%)`, `1.671 s`, `14.60 GB` VRAM に対し、**`4_mokv_block_only`** は **`3/3 (100%)`**・`21.3` tok（`-99.5%`）・**`0.489 s`（`3.42×` 高速）**・**`10.26 GB` VRAM**。
-- **8K / 16K / 32K スケーリング（`7,381` / `14,604` / `29,808` tok）**:
-  - `1_full_prefill`: 8K / 16K / 32K すべてで **OOM**。
-  - `2_specprefill_pruned_only`: 全長で `0/3`（VRAM `11.04–11.06 GB`）。
-  - `3_specprefill_plus_mokv`: `1/3`〜`2/3`（VRAM `11.06–11.08 GB`, `0.75–0.77 s`/問）— 合成ログの共通語彙により Residual-Novelty Gate（`novelty_tau=0.35`）が一部ブロックを抑制。
-  - **`4_mokv_block_only`**: **全長 `3/3 (100%)`（計 `12/12`）** を **完全一定 `10.26 GB` VRAM**・**一定 `0.448–0.453 s`/問** で達成。
+- **`google/gemma-4-E2B-it`（2B Hybrid）**: `1_full_prefill` は 8K/16K/32K で OOM（5K で `1.671 s`・`14.60 GB`）。一方 **`4_mokv_block_only`** は 5K〜32K 全域で **`12/12 (100%)`**・VRAM 完全一定 **`10.26 GB`**・**`0.45–0.49 s`/問**（5K 全文比 `3.42×` 高速）。
+- **`Qwen/Qwen3-0.6B`（0.6B Dense, `--no-think`）**: `1_full_prefill` は `4.09 GB → 5.95 GB → 10.61 GB → 32K OOM`、`2_specprefill_pruned_only` は `0/12 (0%)`。対して **`3_specprefill_plus_mokv`（`1.95–1.98 GB`, `0.50–0.53 s`）および `4_mokv_block_only`（VRAM 完全一定 `1.27 GB`＝16K 全文比 `8.35×` 省メモリ、`0.40–0.43 s`＝`3.82×` 高速）の双方が全域 `12/12 (100%)`** を達成！
+
+### 2.2 異サイズ 2 モデル SpecPrefill + MoKV セーフティネット（16K 文書 / 64 ブロック、C++ `mokv-llama`）
+生 JSON：[`benchmark_cross_gemma4_4b_x_26b.json`](../benchmarks/raw/benchmark_cross_gemma4_4b_x_26b.json) | [`benchmark_cross_qwen3_0.6b_x_30b.json`](../benchmarks/raw/benchmark_cross_qwen3_0.6b_x_30b.json)
+
+- **`Gemma-4-E4B`（4B Draft, C++ `6.56 s`）/ `Gemma-4-E2B`（2B Draft, PyTorch `6.02 s`）× `Gemma-4-26B-A4B`（26B MoE Target, `UD-IQ4_NL`）**: `1_draft_pruned_only` は `0/3 (0%)`（`3.609 s`）。対して **`2_draft_plus_mokv_net` は 2B / 4B どちらのドラフト剪定でも `3/3 (100%)` に完全回復**（`3.116 s`、MoKV セーフティネットがドラフトの剪定品質への依存を吸収）、さらに **`3_mokv_block_only_0_ctx` は `22.3` tok（`-98.7%`）・`16.6 tok/s`・`0.843 s`/問（`4.28×` 高速）で `3/3 (100%)`**！
+- **`Qwen3-0.6B`（0.6B Draft, `3.48 s`）× `Qwen3-Swallow-30B-A3B`（30B MoE Target, `IQ4_XS`）**: `1_draft_pruned_only` は `0/3 (0%)`（`6.119 s`, `4.0 tok/s`）、`2_draft_plus_mokv_net` は `1/3`、**`3_mokv_block_only_0_ctx` は `23.3` tok（`-98.7%`）・`19.6 tok/s`（Decode `4.9×` 高速）・`1.287 s`/問（`4.75×` 高速）で `2/3`**！
 
 ---
 

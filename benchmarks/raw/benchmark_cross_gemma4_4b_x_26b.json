@@ -1,0 +1,49 @@
+{
+  "benchmark": "cross_size_specprefill_mokv",
+  "draft_model": "Gemma-4-E4B-it-Q4_K_M",
+  "target_model": "Gemma-4-26B-A4B-it-UD-IQ4_NL",
+  "num_blocks": 64,
+  "draft_scan_s": 6.56,
+  "target_total_s": 67.38,
+  "results": [
+    {
+      "condition": "1_draft_pruned_only",
+      "needle_recall": "0/3",
+      "mean_prompt_tokens": 1704.3,
+      "mean_mount_ms": 0.0,
+      "mean_decode_tok_s": 5.8,
+      "mean_query_wall_s": 3.609,
+      "outputs": [
+        "The provided document does not contain information regarding Observatory Lyra-44 or phase drift.",
+        "The provided document does not contain information regarding Vessel Nautilus-77 or any recovered core samples.",
+        "The provided document does not contain information regarding Reactor Solis-88 or peak plasma lock. The provided document"
+      ]
+    },
+    {
+      "condition": "2_draft_plus_mokv_net",
+      "needle_recall": "3/3",
+      "mean_prompt_tokens": 1704.3,
+      "mean_mount_ms": 31.06,
+      "mean_decode_tok_s": 3.2,
+      "mean_query_wall_s": 3.116,
+      "outputs": [
+        "14.72 milliseconds.",
+        "Vessel Nautilus-77 recovered core sample Basalt-X99.",
+        "412 seconds."
+      ]
+    },
+    {
+      "condition": "3_mokv_block_only_0_ctx",
+      "needle_recall": "3/3",
+      "mean_prompt_tokens": 22.3,
+      "mean_mount_ms": 31.64,
+      "mean_decode_tok_s": 16.6,
+      "mean_query_wall_s": 0.843,
+      "outputs": [
+        "14.72 milliseconds.  ***  [Memory] [Block 017 | Domain: Quantum",
+        "Core sample Basalt-X99.",
+        "412 seconds."
+      ]
+    }
+  ]
+}

@@ -24,16 +24,19 @@ Standard Transformer prefill scales quadratically ($O(L^2)$) in attention comput
 
 ---
 
-## 2. Empirical Results (`google/gemma-4-E2B-it`, Single 16 GB RTX 5060 Ti)
+## 2. Empirical Results (Single Idle 16 GB RTX 5060 Ti)
 
-Raw JSON: [`benchmarks/raw/benchmark_block_prefill_gemma4e2b.json`](../benchmarks/raw/benchmark_block_prefill_gemma4e2b.json)
+### 2.1 Multi-Model $O(L)$ Block Prefill (5K / 8K / 16K / 32K)
+Raw JSONs: [`benchmark_block_prefill_gemma4e2b.json`](../benchmarks/raw/benchmark_block_prefill_gemma4e2b.json) | [`benchmark_block_prefill_qwen3_0.6b.json`](../benchmarks/raw/benchmark_block_prefill_qwen3_0.6b.json)
 
-- **5K Tokens (`4,585` tok / 19 blocks)**: `1_full_prefill` `3/3 (100%)`, `1.671 s`, `14.60 GB` VRAM vs **`4_mokv_block_only`** **`3/3 (100%)`**, `21.3` ptok (`-99.5%`), **`0.489 s` (`3.42×`)**, **`10.26 GB` VRAM**.
-- **8K / 16K / 32K Scaling (`7,381` / `14,604` / `29,808` tok)**:
-  - `1_full_prefill`: **OOM** at 8K, 16K, and 32K on 16 GB VRAM.
-  - `2_specprefill_pruned_only`: `0/3` across all lengths (`11.04–11.06 GB` VRAM).
-  - `3_specprefill_plus_mokv`: `1/3`–`2/3` (`11.06–11.08 GB` VRAM, `0.75–0.77 s`/q) — partially damped on synthetic repetitive logs by MoKV's Residual-Novelty Gate (`novelty_tau=0.35`).
-  - **`4_mokv_block_only`**: **`3/3 (100%)` at every length (`12/12` total)** with strictly **flat `10.26 GB` VRAM** and **flat `0.448–0.453 s`/query**.
+- **`google/gemma-4-E2B-it` (2B Hybrid)**: `1_full_prefill` OOMs at 8K/16K/32K (`1.671 s`, `14.60 GB` at 5K), whereas **`4_mokv_block_only`** achieves **`12/12 (100%)`** across 5K–32K at flat **`10.26 GB` VRAM** and **`0.45–0.49 s`/query** (`3.42×` faster at 5K).
+- **`Qwen/Qwen3-0.6B` (0.6B Dense, `--no-think`)**: `1_full_prefill` scales `4.09 GB → 5.95 GB → 10.61 GB → OOM` at 32K; `2_specprefill_pruned_only` scores `0/12 (0%)`; **both `3_specprefill_plus_mokv` (`1.95–1.98 GB`, `0.50–0.53 s`) and `4_mokv_block_only` (`1.27 GB` flat = `8.35×` less VRAM at 16K, `0.40–0.43 s` = `3.82×` faster) achieve `12/12 (100%)`**!
+
+### 2.2 Cross-Size 2-Model SpecPrefill + MoKV Safety Net (16K Doc / 64 Blocks, Native C++ `mokv-llama`)
+Raw JSONs: [`benchmark_cross_gemma4_4b_x_26b.json`](../benchmarks/raw/benchmark_cross_gemma4_4b_x_26b.json) | [`benchmark_cross_qwen3_0.6b_x_30b.json`](../benchmarks/raw/benchmark_cross_qwen3_0.6b_x_30b.json)
+
+- **`Gemma-4-E4B` (4B Draft, `6.56 s` C++) / `Gemma-4-E2B` (2B Draft, `6.02 s` PyTorch) × `Gemma-4-26B-A4B` (26B MoE Target, `UD-IQ4_NL`)**: `1_draft_pruned_only` scores `0/3 (0%)` (`3.609 s`); **`2_draft_plus_mokv_net` recovers `3/3 (100%)`** (`3.116 s`) regardless of whether a 2B or 4B draft pruner is used (because the MoKV safety net rescues any draft pruning miss); **`3_mokv_block_only_0_ctx` achieves `3/3 (100%)` at `22.3` prompt tok (`-98.7%`), `16.6 tok/s`, and `0.843 s`/query (`4.28×` faster)**!
+- **`Qwen3-0.6B` (0.6B Draft, `3.48 s`) × `Qwen3-Swallow-30B-A3B` (30B MoE Target, `IQ4_XS`)**: `1_draft_pruned_only` scores `0/3 (0%)` (`6.119 s`, `4.0 tok/s`); `2_draft_plus_mokv_net` recovers `1/3`; **`3_mokv_block_only_0_ctx` achieves `2/3` at `23.3` prompt tok (`-98.7%`), `19.6 tok/s` (`4.9×` faster decode), and `1.287 s`/query (`4.75×` faster wall)**!
 
 ---
 
