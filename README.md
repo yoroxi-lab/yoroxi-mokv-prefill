@@ -17,10 +17,16 @@ MoKV Safety Net:          [Start] ...saved in .mokv... [End]       ──► Mou
 MoKV Block-Only (O(L)):   [256-tok .mokv blocks] + [Short Query]   ──► Flat VRAM, +0 doc tokens, 12/12 (100%) on all tested models
 ```
 
-### Benefits
-- **Flat VRAM from 5K to 32K**: Keeps peak GPU memory flat (**`8.35×` less VRAM** on 0.6B at 16K; zero OOMs on 2B/0.6B where naive full-sequence HuggingFace prefill OOMs).
-- **Fast Repeated Queries**: Processes only your short question at query time (**`-98.7%` prompt tokens**), running up to **`3.82×` faster** on 5K–16K single-model runs and **`1.98×–2.59×` faster per query** on 26B–30B MoE models vs. the baseline.
-- **Eviction Safety Net**: When a middle block containing a target fact is evicted, saving it to `.mokv` recovers recall from **`0/3 → 3/3 (100%)`** on `Qwen3-0.6B`, `Gemma-4-26B-A4B`, and `Qwen3-Swallow-30B-A3B`.
+### Comparison Matrix (Wins & Trade-Offs)
+
+| Dimension | Standard Full Prefill | Pure Pruning (e.g., SpecPrefill) | **MoKV Block Prefill & Safety Net** |
+|---|:---:|:---:|:---:|
+| **Peak VRAM on Long Docs** | Grows with $L$ (OOM on naive HF) | Reduced | **Flat $O(1)$ (`8.35×` less on 0.6B at 16K)** |
+| **Repeated Queries on Same Doc** | Re-prefills or holds huge KV | Fast | **Fast (`-98.7%` prompt tok, up to `3.82×`)** |
+| **Recovery After Wrong Pruning** | N/A | **Lost (`0/3` in stress test)** | **Rescued (`3/3` on Qwen/26B/30B; `6/12` E2B hybrid)** |
+| **Single-Use / Throwaway Doc Cost** | **Best (no block bank build)** | **Fast (single pass)** | Higher if eager-encoding all blocks upfront |
+| **Full-Doc Dense Summarization** | **Strong (full attention)** | Partial | **Not suited** (targeted recall via `top_k` blocks) |
+| **Model Portability & Disk Size** | **No extra files** | **No extra files** | Model-bound `.mokv` files on disk |
 
 ### Trade-Offs & When NOT to Use
 - **One-off / throwaway documents**: Upfront eager block encoding has non-trivial compute cost (amortized across repeated queries); for a single query, standard prefill or lazy on-demand encoding is better.
