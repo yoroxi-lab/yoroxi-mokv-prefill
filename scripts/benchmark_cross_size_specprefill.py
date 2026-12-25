@@ -5,15 +5,15 @@ Evaluates true heterogeneous 2-model collaboration:
   - Small Draft Prefill Pruner (e.g., Gemma-4-E2B or Qwen3-0.6B): rapidly scans a long
     16K-token document (64 blocks) and prunes middle blocks down to a compact ~1K frame.
   - Large Target Decode Model (e.g., Gemma-4-26B-A4B-it or Qwen3-30B-A3B via mokv-llama):
-    1. draft_pruned_only          — target prefills only pruned ~1K frame (fast, 0/3 on evicted needles)
-    2. draft_prune_plus_mokv      — target prefills pruned ~1K frame + MoKV dynamically mounts evicted
-                                    block KV during decode (recovers 3/3 = 100%!)
-    3. mokv_block_only_0_ctx      — target prefills ONLY the short ~24-token question + MoKV mounts
-                                    exact 256-token block KV (+0 document prompt tokens, 3/3 = 100%!)
+    1. 1_pruned_miss_baseline   — target prefills only pruned ~1.7K frame (worst-case miss: 0/3)
+    2. 2_pruned_plus_mokv_net   — target prefills pruned frame + MoKV dynamically mounts evicted
+                                  block KV during decode (recovers 3/3 = 100%!)
+    3. 3_mokv_block_only_0_ctx  — target prefills ONLY the short ~23-token question + MoKV mounts
+                                  exact 256-token block KV (+0 document prompt tokens, 3/3 = 100%!)
 
 Usage:
     python scripts/benchmark_cross_size_specprefill.py \
-      --mokv-llama /tmp/mokv_llama_build/mokv-llama \
+      --mokv-llama /path/to/mokv-llama \
       --draft-gguf /path/to/small_draft.gguf \
       --target-gguf /path/to/large_target.gguf \
       --target-ngl 99 \
@@ -77,6 +77,7 @@ def main() -> None:
     ap.add_argument("--draft-name", default="")
     ap.add_argument("--target-name", default="")
     ap.add_argument("--target-ngl", type=int, default=99)
+    ap.add_argument("--max-tokens", type=int, default=64)
     ap.add_argument("--blocks", type=int, default=64)
     ap.add_argument("--output", default="")
     args = ap.parse_args()
@@ -102,9 +103,23 @@ def main() -> None:
         )
         draft_scan_s = round(time.perf_counter() - t_d0, 2)
 
-        # Step 2: Large Target Decode Model evaluates 3 conditions in ONE process:
-        #   - 1_draft_pruned_only     (pruned ~1K frame, MoKV off -> misses evicted needles)
-        #   - 2_draft_plus_mokv_net   (pruned ~1K frame + MoKV mounts evicted middle block)
+        # Step 2a: Measure Lazy On-Demand 1-block encode + query (only 1 routed block encoded!)
+        lazy_docs = tmp / "lazy_docs.tsv"
+        lazy_docs.write_text(f"0\t{middle_blocks[14]}\n", encoding="utf-8")  # needle block 1
+        lazy_q = tmp / "lazy_q.tsv"
+        lazy_q.write_text(f"lazy_1blk\tauto\t-1\t{QUESTIONS[0][0]}\n", encoding="utf-8")
+        t_l0 = time.perf_counter()
+        subprocess.run(
+            [args.mokv_llama, "--model", args.target_gguf, "--store", str(tmp / "lazy_store"),
+             "--ngl", str(args.target_ngl), "--max-tokens", str(args.max_tokens),
+             "--docs-tsv", str(lazy_docs), "--queries-tsv", str(lazy_q)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+        )
+        lazy_1blk_total_s = round(time.perf_counter() - t_l0, 2)
+
+        # Step 2b: Large Target Decode Model evaluates 3 conditions (eager 60-block bank for multi-turn reuse):
+        #   - 1_pruned_miss_baseline  (worst-case draft mis-pruning: needles in evicted middle blocks)
+        #   - 2_pruned_plus_mokv_net  (same pruned frame + MoKV mounts evicted block during decode)
         #   - 3_mokv_block_only_0_ctx (+0 doc prompt + MoKV mounts exact block)
         target_docs = tmp / "target_docs.tsv"
         with target_docs.open("w", encoding="utf-8") as f:
@@ -117,21 +132,21 @@ def main() -> None:
             for q, gold in QUESTIONS:
                 p_pruned = f"Document excerpt:\n{head_tail}\n\nQuestion: {q}".replace("\n", "\\n")
                 p_zero = q
-                f.write(f"1_draft_pruned_only\toff\t-1\t{p_pruned}\n")
-                meta.append(("1_draft_pruned_only", gold))
-                f.write(f"2_draft_plus_mokv_net\tauto\t-1\t{p_pruned}\n")
-                meta.append(("2_draft_plus_mokv_net", gold))
+                f.write(f"1_pruned_miss_baseline\toff\t-1\t{p_pruned}\n")
+                meta.append(("1_pruned_miss_baseline", gold))
+                f.write(f"2_pruned_plus_mokv_net\tauto\t-1\t{p_pruned}\n")
+                meta.append(("2_pruned_plus_mokv_net", gold))
                 f.write(f"3_mokv_block_only_0_ctx\tauto\t-1\t{p_zero}\n")
                 meta.append(("3_mokv_block_only_0_ctx", gold))
 
         t_t0 = time.perf_counter()
         proc = subprocess.run(
             [args.mokv_llama, "--model", args.target_gguf, "--store", str(tmp / "target_store"),
-             "--ngl", str(args.target_ngl), "--max-tokens", "24",
+             "--ngl", str(args.target_ngl), "--max-tokens", str(args.max_tokens),
              "--docs-tsv", str(target_docs), "--queries-tsv", str(target_q)],
             capture_output=True, text=True, check=True,
         )
-        target_total_s = round(time.perf_counter() - t_t0, 2)
+        target_eager_total_s = round(time.perf_counter() - t_t0, 2)
         lines = [l for l in proc.stdout.splitlines() if "\t" in l]
 
         agg: dict[str, dict] = {}
@@ -146,8 +161,8 @@ def main() -> None:
             d["outs"].append(txt.strip())
 
         rows = []
-        print(f"\n=== Cross-Size Pair: Draft={args.draft_name or Path(args.draft_gguf).name} ({draft_scan_s}s) x Target={args.target_name or Path(args.target_gguf).name} ===")
-        for cond in ["1_draft_pruned_only", "2_draft_plus_mokv_net", "3_mokv_block_only_0_ctx"]:
+        print(f"\n=== Cross-Size Pair: Draft={args.draft_name or Path(args.draft_gguf).name} ({draft_scan_s}s) x Target={args.target_name or Path(args.target_gguf).name} | lazy_1blk={lazy_1blk_total_s}s | eager_60blk={target_eager_total_s}s ===")
+        for cond in ["1_pruned_miss_baseline", "2_pruned_plus_mokv_net", "3_mokv_block_only_0_ctx"]:
             d = agg[cond]
             mean_wall = round((sum(d["pre"]) + sum(d["dec"])) / (1000.0 * d["n"]), 3)
             tps = round(1000.0 * d["gen"] / max(1e-3, sum(d["dec"])), 1)
@@ -171,8 +186,10 @@ def main() -> None:
                 "draft_model": args.draft_name or Path(args.draft_gguf).name,
                 "target_model": args.target_name or Path(args.target_gguf).name,
                 "num_blocks": args.blocks,
+                "max_tokens": args.max_tokens,
                 "draft_scan_s": draft_scan_s,
-                "target_total_s": target_total_s,
+                "lazy_1blk_total_s": lazy_1blk_total_s,
+                "target_eager_60blk_total_s": target_eager_total_s,
                 "results": rows,
             }, indent=2), encoding="utf-8")
     finally:

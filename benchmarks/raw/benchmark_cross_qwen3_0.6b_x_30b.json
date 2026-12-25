@@ -3,46 +3,48 @@
   "draft_model": "Qwen3-0.6B-Q5_K_M",
   "target_model": "Qwen3-Swallow-30B-A3B-IQ4_XS",
   "num_blocks": 64,
-  "draft_scan_s": 3.48,
-  "target_total_s": 264.6,
+  "max_tokens": 64,
+  "draft_scan_s": 3.11,
+  "lazy_1blk_total_s": 36.81,
+  "target_eager_60blk_total_s": 129.97,
   "results": [
     {
-      "condition": "1_draft_pruned_only",
+      "condition": "1_pruned_miss_baseline",
       "needle_recall": "0/3",
       "mean_prompt_tokens": 1741.3,
       "mean_mount_ms": 0.0,
-      "mean_decode_tok_s": 4.0,
-      "mean_query_wall_s": 6.119,
+      "mean_decode_tok_s": 9.1,
+      "mean_query_wall_s": 7.13,
       "outputs": [
-        "The question: \"What phase drift did Observatory Lyra-44 measure?\" We need to infer from the excerpt.",
-        "The question: \"Which core sample did Vessel Nautilus-77 recover?\" We need to infer from the excerpt",
-        "The question: \"How long did Reactor Solis-88 sustain peak plasma lock?\" We need to infer from"
+        "The question: \"What phase drift did Observatory Lyra-44 measure?\" We need to infer from the excerpt. The excerpt lists many blocks with calibration readings. Likely each block corresponds to a station (Observatory) and the phase drift measurement is the reading for the first record (0.0) of each block",
+        "The question: \"Which core sample did Vessel Nautilus-77 recover?\" We need to infer from the excerpt. The excerpt lists many blocks with stations and calibration readings. Likely each block corresponds to a core sample. The vessel Nautilus-77 probably corresponds to a specific block number. Need to identify which",
+        "The question: \"How long did Reactor Solis-88 sustain peak plasma lock?\" We need to infer from the excerpt. The excerpt includes many blocks of data, each block corresponds to a domain. Reactor Solis-88 likely corresponds to a specific block. Which block? Possibly block 06"
       ]
     },
     {
-      "condition": "2_draft_plus_mokv_net",
-      "needle_recall": "1/3",
+      "condition": "2_pruned_plus_mokv_net",
+      "needle_recall": "3/3",
       "mean_prompt_tokens": 1741.3,
-      "mean_mount_ms": 13.55,
-      "mean_decode_tok_s": 3.9,
-      "mean_query_wall_s": 6.23,
+      "mean_mount_ms": 16.21,
+      "mean_decode_tok_s": 6.0,
+      "mean_query_wall_s": 10.319,
       "outputs": [
-        "The question asks: \"What phase drift did Observatory Lyra-44 measure?\" From the telemetry audit record: \"",
-        "The text says: \"Deep-sea expedition log: Vessel Nautilus-77 recovered core sample Basalt-X",
-        "The thermal containment report says: \"Reactor Solis-88 sustained peak plasma lock for 412 seconds"
+        "The question asks: \"What phase drift did Observatory Lyra-44 measure?\" From the telemetry audit record: \"Observatory Lyra-44 measured a phase drift of 14.72 milliseconds during solstice calibration.\"  Thus answer: 14.72 milliseconds. </think>  The Observatory Ly",
+        "The text says: \"Deep-sea expedition log: Vessel Nautilus-77 recovered core sample Basalt-X99 from trench sector 9.\" So answer: Basalt-X99. </think>  The vessel recovered the core sample **Basalt\u2011X99**.",
+        "The thermal containment report says: \"Reactor Solis-88 sustained peak plasma lock for 412 seconds\". So answer: 412 seconds. </think>  Reactor\u202fSolis\u201188 maintained peak plasma lock for    \\[ \\boxed{412} \\]  seconds."
       ]
     },
     {
       "condition": "3_mokv_block_only_0_ctx",
-      "needle_recall": "2/3",
+      "needle_recall": "3/3",
       "mean_prompt_tokens": 23.3,
-      "mean_mount_ms": 14.09,
-      "mean_decode_tok_s": 19.6,
-      "mean_query_wall_s": 1.287,
+      "mean_mount_ms": 12.44,
+      "mean_decode_tok_s": 22.4,
+      "mean_query_wall_s": 2.749,
       "outputs": [
-        "The phase drift measured by Observatory Lyra-44 is 14.72 milliseconds. </think>  The phase",
-        "The user asks: \"Deep-sea expedition log: Vessel Nautilus-77 recovered core sample Basalt-X",
-        "The thermal containment report says: \"Reactor Solis-88 sustained peak plasma lock for 412 seconds"
+        "The phase drift measured by Observatory Lyra-44 is 14.72 milliseconds. </think>  The phase drift measured by Observatory\u202fLyra\u201144 was    \\[ \\boxed{14.72} \\]   milliseconds.",
+        "The user asks: \"Deep-sea expedition log: Vessel Nautilus-77 recovered core sample Basalt-X99 from trench sector 9. Which core sample did Vessel Nautilus-77 recover? Answer concisely.\"  The answer: Basalt-X99. </think>  The vessel recovered",
+        "The thermal containment report says: \"Reactor Solis-88 sustained peak plasma lock for 412 seconds under nominal load.\" So answer: 412 seconds. </think>  The report states that Reactor\u202fSolis\u201188 sustained a peak plasma lock for **412 seconds**"
       ]
     }
   ]
