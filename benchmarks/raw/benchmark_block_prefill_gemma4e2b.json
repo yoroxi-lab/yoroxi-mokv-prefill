@@ -1,0 +1,170 @@
+{
+  "benchmark": "mokv_block_prefill",
+  "model": "google/gemma-4-E2B-it",
+  "runs": [
+    {
+      "target_tokens": 5000,
+      "actual_tokens": 4585,
+      "num_blocks": 19,
+      "results": [
+        {
+          "condition": "1_full_prefill",
+          "status": "OK",
+          "acc": "3/3",
+          "mean_prompt_tokens": 4612.3,
+          "mean_query_wall_s": 1.671,
+          "peak_vram_gb": 14.6
+        },
+        {
+          "condition": "2_specprefill_pruned_only",
+          "status": "OK",
+          "acc": "0/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.654,
+          "peak_vram_gb": 11.04
+        },
+        {
+          "condition": "3_specprefill_plus_mokv",
+          "status": "OK",
+          "acc": "1/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.766,
+          "encode_s": 0.81,
+          "peak_vram_gb": 11.06
+        },
+        {
+          "condition": "4_mokv_block_only",
+          "status": "OK",
+          "acc": "3/3",
+          "mean_prompt_tokens": 21.3,
+          "mean_query_wall_s": 0.489,
+          "encode_s": 1.0,
+          "peak_vram_gb": 10.26
+        }
+      ]
+    },
+    {
+      "target_tokens": 8000,
+      "actual_tokens": 7381,
+      "num_blocks": 31,
+      "results": [
+        {
+          "condition": "1_full_prefill",
+          "status": "OOM",
+          "acc": "OOM",
+          "mean_prompt_tokens": 7381,
+          "mean_query_wall_s": null,
+          "peak_vram_gb": null
+        },
+        {
+          "condition": "2_specprefill_pruned_only",
+          "status": "OK",
+          "acc": "0/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.652,
+          "peak_vram_gb": 11.04
+        },
+        {
+          "condition": "3_specprefill_plus_mokv",
+          "status": "OK",
+          "acc": "2/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.754,
+          "encode_s": 1.44,
+          "peak_vram_gb": 11.06
+        },
+        {
+          "condition": "4_mokv_block_only",
+          "status": "OK",
+          "acc": "3/3",
+          "mean_prompt_tokens": 21.3,
+          "mean_query_wall_s": 0.448,
+          "encode_s": 1.63,
+          "peak_vram_gb": 10.26
+        }
+      ]
+    },
+    {
+      "target_tokens": 16000,
+      "actual_tokens": 14604,
+      "num_blocks": 62,
+      "results": [
+        {
+          "condition": "1_full_prefill",
+          "status": "OOM",
+          "acc": "OOM",
+          "mean_prompt_tokens": 14604,
+          "mean_query_wall_s": null,
+          "peak_vram_gb": null
+        },
+        {
+          "condition": "2_specprefill_pruned_only",
+          "status": "OK",
+          "acc": "0/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.655,
+          "peak_vram_gb": 11.04
+        },
+        {
+          "condition": "3_specprefill_plus_mokv",
+          "status": "OK",
+          "acc": "2/3",
+          "mean_prompt_tokens": 990.3,
+          "mean_query_wall_s": 0.763,
+          "encode_s": 3.04,
+          "peak_vram_gb": 11.06
+        },
+        {
+          "condition": "4_mokv_block_only",
+          "status": "OK",
+          "acc": "3/3",
+          "mean_prompt_tokens": 21.3,
+          "mean_query_wall_s": 0.451,
+          "encode_s": 3.31,
+          "peak_vram_gb": 10.26
+        }
+      ]
+    },
+    {
+      "target_tokens": 32000,
+      "actual_tokens": 29808,
+      "num_blocks": 125,
+      "results": [
+        {
+          "condition": "1_full_prefill",
+          "status": "OOM",
+          "acc": "OOM",
+          "mean_prompt_tokens": 29808,
+          "mean_query_wall_s": null,
+          "peak_vram_gb": null
+        },
+        {
+          "condition": "2_specprefill_pruned_only",
+          "status": "OK",
+          "acc": "0/3",
+          "mean_prompt_tokens": 1032.3,
+          "mean_query_wall_s": 0.667,
+          "peak_vram_gb": 11.06
+        },
+        {
+          "condition": "3_specprefill_plus_mokv",
+          "status": "OK",
+          "acc": "1/3",
+          "mean_prompt_tokens": 1032.3,
+          "mean_query_wall_s": 0.773,
+          "encode_s": 6.7,
+          "peak_vram_gb": 11.08
+        },
+        {
+          "condition": "4_mokv_block_only",
+          "status": "OK",
+          "acc": "3/3",
+          "mean_prompt_tokens": 21.3,
+          "mean_query_wall_s": 0.453,
+          "encode_s": 7.17,
+          "peak_vram_gb": 10.26
+        }
+      ]
+    }
+  ]
+}
