@@ -1,0 +1,5 @@
+# Core Python dependencies for yoroxi-mokv-prefill benchmarks
+git+https://github.com/yoroxi-lab/yoroxi-mokv.git
+torch>=2.2
+transformers>=4.48
+accelerate>=0.34
