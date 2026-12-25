@@ -18,12 +18,12 @@ MoKV Block-Only (O(L)):   [256-tok .mokv blocks] + [Short Query]   ──► Fla
 ```
 
 ### Benefits
-- **Flat VRAM from 5K to 32K**: Keeps peak GPU memory constant (`10.26 GB` on 2B, `1.27 GB` on 0.6B — zero OOMs) vs. naive full-sequence HuggingFace prefill.
-- **Fast Repeated Queries**: Processes only your short question at query time (`-98.7%` prompt tokens), running up to **`3.8×` faster** on 5K–16K single-model runs and **`2.0×–2.6×` faster** per query on 26B–30B MoE models.
-- **Eviction Safety Net**: When a middle block containing a target fact is evicted, saving it to `.mokv` recovers recall from `0/3 → 3/3 (100%)` on `Qwen3-0.6B`, `Gemma-4-26B-A4B`, and `Qwen3-Swallow-30B-A3B`.
+- **Flat VRAM from 5K to 32K**: Keeps peak GPU memory flat (**`8.35×` less VRAM** on 0.6B at 16K; zero OOMs on 2B/0.6B where naive full-sequence HuggingFace prefill OOMs).
+- **Fast Repeated Queries**: Processes only your short question at query time (**`-98.7%` prompt tokens**), running up to **`3.82×` faster** on 5K–16K single-model runs and **`1.98×–2.59×` faster per query** on 26B–30B MoE models vs. the baseline.
+- **Eviction Safety Net**: When a middle block containing a target fact is evicted, saving it to `.mokv` recovers recall from **`0/3 → 3/3 (100%)`** on `Qwen3-0.6B`, `Gemma-4-26B-A4B`, and `Qwen3-Swallow-30B-A3B`.
 
 ### Trade-Offs & When NOT to Use
-- **One-off / throwaway documents**: Upfront block encoding takes time (e.g., `129.97 s` eager bank encode on 30B MoE); for a single query, standard prefill or lazy on-demand encoding is better.
+- **One-off / throwaway documents**: Upfront eager block encoding has non-trivial compute cost (amortized across repeated queries); for a single query, standard prefill or lazy on-demand encoding is better.
 - **Optimized serving engines**: Our OOM comparison is against naive HuggingFace PyTorch prefill (`model(input_ids=...)` without `logits_to_keep=1` or chunked prefill); engines such as vLLM / SGLang / `llama.cpp` avoid that logits-buffer OOM.
 - **Synthetic stress-test scope**: Current needle runs use `N = 3` synthetic needles per length with deterministic middle-block eviction (`0/3` by construction), and hybrid Safety Net achieved `6/12 (50%)` on `gemma-4-E2B-it` (vs. `12/12 = 100%` for pure `MoKV Block-Only`).
 - **Full-document dense summarization**: Designed for targeted recall over long documents, not summarizing all 32K tokens simultaneously in one pass.
@@ -54,16 +54,16 @@ python scripts/benchmark_cross_size_specprefill.py \
 
 ---
 
-## Benchmark Summary (Single 16 GB RTX 5060 Ti)
+## Benchmark Summary (MoKV Prefill vs. Non-MoKV Baselines)
 
-*Full tables, Lazy vs. Eager encoding costs, caveats, and raw JSON files are in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).*
-
-| Experiment | Model(s) | Baseline | **With `yoroxi-mokv-prefill`** |
+| Experiment | Model(s) | Baseline (Non-MoKV) | **`yoroxi-mokv-prefill` vs. Baseline** |
 |---|---|---|---|
-| **5K → 32K Long-Doc Reading** (Python) | `google/gemma-4-E2B-it` (2B) | Naive HF OOM at 8K / 16K / 32K | **Block-Only: `12/12 (100%)`**, flat **`10.26 GB`** VRAM, **`3.42×` faster** at 5K *(Safety Net: `6/12`)* |
-| **5K → 32K Long-Doc Reading** (Python) | `Qwen/Qwen3-0.6B` (0.6B) | Naive HF OOM at 32K (`10.61 GB` at 16K) | **Block-Only & Safety Net: `12/12 (100%)`**, flat **`1.27 GB`** VRAM, **`3.82×` faster** |
-| **2-Model Eviction Rescue** (16K, C++) | `Gemma-4-E4B` × **`Gemma-4-26B-A4B`** (26B) | Middle-evicted: `0/3` (`3.67 s`) | **Safety Net: `3/3`** (`2.87 s`); **Block-Only: `3/3`** & **`1.85 s`/q** (`-98.7%` prompt tok) |
-| **2-Model Eviction Rescue** (16K, C++) | `Qwen3-0.6B` × **`Qwen3-Swallow-30B-A3B`** (30B) | Middle-evicted: `0/3` (`7.13 s`) | **Safety Net: `3/3`**; **Block-Only: `3/3`** & **`2.75 s`/q** (`2.59×` faster/q; eager encode `129.97 s`) |
+| **5K → 32K Long-Doc Reading** (Python) | `google/gemma-4-E2B-it` (2B) | Naive HF OOM at 8K / 16K / 32K | **Block-Only: `12/12 (100%)`**, flat VRAM (0 OOM), **`3.42×` faster** at 5K *(Safety Net: `6/12`)* |
+| **5K → 32K Long-Doc Reading** (Python) | `Qwen/Qwen3-0.6B` (0.6B) | Naive HF OOM at 32K | **Block-Only & Safety Net: `12/12 (100%)`**, **`8.35×` less VRAM** at 16K, **`3.82×` faster** |
+| **2-Model Eviction Rescue** (16K, C++) | `Gemma-4-E4B` × **`Gemma-4-26B-A4B`** (26B) | Middle-evicted: `0/3` | **Safety Net: `3/3`** (**`1.28×` faster**); **Block-Only: `3/3`** & **`1.98×` faster/q** (`-98.7%` prompt tok) |
+| **2-Model Eviction Rescue** (16K, C++) | `Qwen3-0.6B` × **`Qwen3-Swallow-30B-A3B`** (30B) | Middle-evicted: `0/3` | **Safety Net: `3/3`**; **Block-Only: `3/3`** & **`2.59×` faster/q** (`-98.7%` prompt tok; excl. one-time eager encode) |
+
+*\*Measured on a single idle RTX 5060 Ti 16 GB. For absolute timings (`s`/`ms`), VRAM (`GB`), eager vs. lazy encode costs, caveats, and raw JSON files, see [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md).*
 
 ---
 
